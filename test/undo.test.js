@@ -63,6 +63,28 @@ test("undo reverts edits, re-creates deleted files and removes created ones; red
   assert.equal(read(dir, "new/deep/c.js"), "created\n");
 });
 
+test("a project that contains the snapshot store never snapshots or restores the store itself", () => {
+  const dir = project("homeproject", { "notes.txt": "n1" });
+  const saved = process.env.AI_UNDO_HOME;
+  process.env.AI_UNDO_HOME = path.join(dir, ".ai-undo");
+  try {
+    const store = openStore(dir, { create: true });
+    assert.ok(store.gitDir.startsWith(process.env.AI_UNDO_HOME));
+    snap(store, {});
+    fs.writeFileSync(path.join(dir, "notes.txt"), "n2");
+    snap(store, {});
+    fs.writeFileSync(path.join(dir, "notes.txt"), "n3");
+    const p = plan(store, {});
+    assert.ok(!("error" in p));
+    assert.deepEqual(p.files.map((f) => f.path), ["notes.txt"]);
+    apply(store, p);
+    assert.equal(read(dir, "notes.txt"), "n2");
+    assert.equal(list(store).length, 3);
+  } finally {
+    process.env.AI_UNDO_HOME = saved;
+  }
+});
+
 test("no snapshot is recorded when nothing changed", () => {
   const dir = project("nochange", { "x.txt": "x" });
   const store = openStore(dir, { create: true });
@@ -182,9 +204,11 @@ test("codex and gemini hooks use each agent's own events, matchers and units", (
   const gemini = JSON.parse(fs.readFileSync(configPath("gemini", opts), "utf8"));
   assert.equal(gemini.hooks.BeforeTool[0].matcher, "^(write_file|replace|run_shell_command)$");
   assert.equal(gemini.hooks.BeforeAgent[0].hooks[0].timeout, 30000, "Gemini timeouts are in milliseconds");
+  process.env.AI_UNDO_FORCE_NPX = "1";
   const npx = process.platform === "win32" ? "npx.cmd" : "npx";
   assert.equal(snapCommand("gemini"), `${npx} -y ai-undo snap --hook gemini --quiet`);
-  assert.equal(snapCommand("codex"), "npx -y ai-undo snap --hook codex --quiet");
+  delete process.env.AI_UNDO_FORCE_NPX;
+  assert.match(snapCommand("codex"), /^(npx -y ai-undo|ai-undo) snap --hook codex --quiet$/);
 
   fs.writeFileSync(configPath("gemini", opts), "{ // comment\n }");
   assert.throws(() => install("gemini", opts), /not plain JSON/);

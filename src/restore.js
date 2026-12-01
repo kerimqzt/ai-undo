@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { git } from "./git.js";
 import { changes, currentTree, list, snap } from "./snapshots.js";
+import { homeDir } from "./store.js";
 
 /**
  * @typedef {import("./snapshots.js").Snapshot} Snapshot
@@ -31,12 +32,24 @@ export function plan(store, opts) {
     target = all.find((s) => s.kind !== "backup" && s.tree !== tree);
     if (!target) return { error: "Nothing to undo: the files match every snapshot." };
   }
-  let files = changes(store, tree, target.tree);
+  let files = changes(store, tree, target.tree).filter((f) => !insideStore(store, f.path));
   if (opts.paths?.length) {
     const wanted = opts.paths.map((p) => toRel(store, p));
     files = files.filter((f) => wanted.some((w) => f.path === w || f.path.startsWith(`${w}/`)));
   }
   return { target, tree, files };
+}
+
+/**
+ * Safety net for snapshots taken before the store was excluded: never touch our own files.
+ * @param {import("./store.js").Store} store
+ * @param {string} rel
+ */
+function insideStore(store, rel) {
+  const abs = path.join(store.root, rel);
+  const r = path.relative(store.gitDir, abs);
+  const h = path.relative(realish(homeDir()), realish(abs));
+  return (!r.startsWith("..") && !path.isAbsolute(r)) || (!h.startsWith("..") && !path.isAbsolute(h));
 }
 
 /**

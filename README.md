@@ -24,6 +24,8 @@ npx ai-undo redo               # changed your mind
 | OpenCode (experimental) | add `"opencode-ai-undo"` to `"plugins"` (2.x) or `"plugin"` (1.x) in `opencode.json` | prompt hook on 2.x, file-changing tools on 1.x |
 | anything else | run `npx -y ai-undo snap --quiet` from its hook, or before you send a prompt | |
 
+For the fastest hooks install it once globally, `npm i -g ai-undo`, then run `ai-undo install <agent>`: the hook calls `ai-undo` directly instead of `npx` (about 2 seconds less per prompt).
+
 `install` writes to the agent's user-level config by default (`~/.claude/settings.json`, `~/.codex/hooks.json`, `~/.gemini/settings.json`). Use `--project` for this project only, and `--per-tool` to also snapshot before every file-changing tool call. `uninstall <agent>` removes only what `install` added.
 
 ## Commands

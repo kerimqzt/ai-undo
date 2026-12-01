@@ -1,6 +1,6 @@
 {
   "name": "ai-undo",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Undo what your AI coding agent did to your files: snapshots in a hidden git repo, separate from your own history. Works with Claude Code, Codex, Gemini CLI, OpenCode and Pi.",
   "type": "module",
   "bin": {

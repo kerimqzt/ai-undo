@@ -50,8 +50,22 @@ export const HOOK_AGENTS = /** @type {HookAgent[]} */ (Object.keys(AGENTS));
  * @param {HookAgent} agent
  */
 export function snapCommand(agent) {
-  const npx = agent === "gemini" && process.platform === "win32" ? "npx.cmd" : "npx";
+  const win = process.platform === "win32";
+  // a global install starts ~2s faster per prompt than npx
+  if (globalBin()) return `${win && agent === "gemini" ? "ai-undo.cmd" : "ai-undo"} snap --hook ${agent} --quiet`;
+  const npx = win && agent === "gemini" ? "npx.cmd" : "npx";
   return `${npx} -y ai-undo snap --hook ${agent} --quiet`;
+}
+
+/** Is `ai-undo` installed globally (on PATH, not a temporary npx copy)? */
+function globalBin() {
+  if (process.env.AI_UNDO_FORCE_NPX) return false;
+  const names = process.platform === "win32" ? ["ai-undo.cmd"] : ["ai-undo"];
+  for (const dir of (process.env.PATH || "").split(path.delimiter)) {
+    if (!dir || /[\\/]_npx[\\/]/.test(dir) || /node_modules[\\/]\.bin/.test(dir)) continue;
+    if (names.some((n) => fs.existsSync(path.join(dir, n)))) return true;
+  }
+  return false;
 }
 
 /**

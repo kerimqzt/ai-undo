@@ -11,7 +11,7 @@
     "README.md"
   ],
   "dependencies": {
-    "ai-undo": "^0.1.0"
+    "ai-undo": "^0.1.1"
   },
   "keywords": [
     "opencode",

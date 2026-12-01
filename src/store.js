@@ -89,6 +89,9 @@ export function openStore(dir, opts = {}) {
  */
 function syncExcludes(store) {
   const lines = ["# managed by ai-undo", ...DEFAULT_EXCLUDES];
+  // never snapshot our own store (a project at or above the home directory contains it)
+  const own = path.relative(store.root, canonical(homeDir()));
+  if (own && !own.startsWith("..") && !path.isAbsolute(own)) lines.push(`/${own.split(path.sep).join("/")}/`);
   const userExclude = path.join(store.root, ".git", "info", "exclude");
   try {
     lines.push(fs.readFileSync(userExclude, "utf8"));
