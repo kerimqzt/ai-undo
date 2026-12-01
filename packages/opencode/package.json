@@ -1,0 +1,30 @@
+{
+  "name": "opencode-ai-undo",
+  "version": "0.1.0",
+  "description": "OpenCode plugin: snapshot your files on every prompt so `npx ai-undo undo` can revert what the agent did.",
+  "type": "module",
+  "exports": {
+    ".": "./index.js"
+  },
+  "files": [
+    "index.js",
+    "README.md"
+  ],
+  "dependencies": {
+    "ai-undo": "^0.1.0"
+  },
+  "keywords": [
+    "opencode",
+    "opencode-plugin",
+    "undo",
+    "checkpoint",
+    "ai-undo"
+  ],
+  "author": "kerimqzt",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/kerimqzt/ai-undo.git",
+    "directory": "packages/opencode"
+  }
+}

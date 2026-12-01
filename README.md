@@ -7,33 +7,38 @@ Coding agents edit, create and delete files, and run shell commands that do the 
 Snapshots live in a hidden git repository under `~/.ai-undo`, completely separate from your own: your commits, branches, index and stash are never touched.
 
 ```sh
-npx ai-undo install claude     # snapshot before every prompt you send to Claude Code
+npx ai-undo install claude     # or: codex, gemini. Once; works in every project
 # ... the agent breaks something ...
-npx ai-undo undo               # go back to the state before the agent's last turn
+npx ai-undo undo               # back to the state before the agent's last turn
 npx ai-undo redo               # changed your mind
 ```
+
+## Setup per agent
+
+| Agent | Setup | What it hooks |
+|---|---|---|
+| Claude Code | `npx ai-undo install claude`, or the plugin: `/plugin marketplace add kerimqzt/ai-undo` then `/plugin install ai-undo@ai-undo` | `UserPromptSubmit` (+ `PreToolUse` with `--per-tool`) |
+| Codex CLI | `npx ai-undo install codex`, then run `/hooks` once in Codex to trust the new hook | `UserPromptSubmit` (+ `PreToolUse` on `Bash` and `apply_patch`) |
+| Gemini CLI | `npx ai-undo install gemini` | `BeforeAgent` (+ `BeforeTool` on `write_file`, `replace`, `run_shell_command`) |
+| Pi | `pi install npm:ai-undo` | `before_agent_start` (+ `tool_call` with `AI_UNDO_PER_TOOL=1`) |
+| OpenCode (experimental) | add `"opencode-ai-undo"` to `"plugins"` (2.x) or `"plugin"` (1.x) in `opencode.json` | prompt hook on 2.x, file-changing tools on 1.x |
+| anything else | run `npx -y ai-undo snap --quiet` from its hook, or before you send a prompt | |
+
+`install` writes to the agent's user-level config by default (`~/.claude/settings.json`, `~/.codex/hooks.json`, `~/.gemini/settings.json`). Use `--project` for this project only, and `--per-tool` to also snapshot before every file-changing tool call. `uninstall <agent>` removes only what `install` added.
 
 ## Commands
 
 | Command | What it does |
 |---|---|
-| `ai-undo install claude [--per-tool] [--global]` | Adds a Claude Code hook that snapshots on every prompt. `--per-tool` also snapshots before each `Edit`, `Write`, `MultiEdit`, `NotebookEdit` and `Bash` call. Project-level by default (`.claude/settings.local.json`), `--global` for `~/.claude/settings.json`. |
-| `ai-undo uninstall claude [--global]` | Removes only the hooks it added. |
 | `ai-undo undo [<n>] [--dry-run] [--yes] [-- <paths>...]` | Without `<n>`: back to the snapshot right before the last change. With `<n>`: back to snapshot `#n` from `list`. With paths: restore only those files or folders. |
 | `ai-undo redo` | Reverts the last undo (every undo first saves a backup snapshot). |
 | `ai-undo list [-n <count>]` | Snapshots, newest first. |
 | `ai-undo diff [<n>] [--patch]` | What changed since snapshot `#n`. |
-| `ai-undo snap [--agent <name>] [--label <text>]` | Take a snapshot now (use it from any agent's hook or by hand). |
+| `ai-undo snap [--agent <name>] [--label <text>]` | Take a snapshot now. |
+| `ai-undo install <agent>` / `uninstall <agent>` | See above. |
 | `ai-undo status` / `ai-undo clear` | Where snapshots are stored; delete them for this project. |
 
-`undo` shows the files it will restore, delete or revert and asks before changing anything. In scripts, pass `--yes`.
-
-## Agents
-
-| Agent | Status |
-|---|---|
-| Claude Code | `ai-undo install claude` |
-| Codex CLI, Gemini CLI, OpenCode, Pi | coming next; meanwhile call `npx -y ai-undo snap --agent <name> --quiet` from the agent's hook or before you send a prompt |
+`undo` shows the files it will restore, delete or revert and asks before changing anything. In scripts, pass `--yes`. In Claude Code the plugin also adds a `/ai-undo:undo` command.
 
 Claude Code already has `/rewind` for its own file edits. `ai-undo` also covers files changed by shell commands, survives a closed session, and works the same way across agents.
 
@@ -43,7 +48,7 @@ Claude Code already has `/rewind` for its own file edits. `ai-undo` also covers 
 - A snapshot is `git add --all` into the shadow index plus a commit on `refs/ai-undo/snapshots`. Unchanged files cost nothing; identical snapshots are skipped.
 - Ignored files (your `.gitignore`, `.git/info/exclude`, plus `node_modules/`, `.venv/`, `__pycache__/`) are never stored, and never deleted by an undo.
 - An undo restores the files that differ from the target snapshot, removes files that did not exist then, and records a backup snapshot first.
-- In hook mode (`--quiet`) it always exits 0, so it can never block your agent.
+- In hook mode (`--quiet`) it prints nothing and always exits 0, so it can never block or confuse your agent, and git calls are time-limited.
 
 ## Requirements and limits
 

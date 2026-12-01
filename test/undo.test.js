@@ -5,7 +5,8 @@ import os from "node:os";
 import path from "node:path";
 import { after, before, test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { installClaude, uninstallClaude } from "../src/install.js";
+import { configPath, install, snapCommand, uninstall } from "../src/install.js";
+import piExtension from "../integrations/pi/index.js";
 import { apply, plan } from "../src/restore.js";
 import { list, snap } from "../src/snapshots.js";
 import { openStore } from "../src/store.js";
@@ -137,23 +138,96 @@ test("undo can be limited to some paths, and can target an older snapshot", () =
   assert.equal(read(dir, "a.txt"), "a0");
 });
 
-test("install/uninstall claude keeps the user's other hooks and is idempotent", () => {
+test("install/uninstall keeps the user's other hooks and settings and is idempotent", () => {
   const dir = project("claude", { "x": "x" });
   const file = path.join(dir, ".claude", "settings.local.json");
   fs.mkdirSync(path.dirname(file));
   const other = { matcher: "Bash", hooks: [{ type: "command", command: "echo mine" }] };
   fs.writeFileSync(file, JSON.stringify({ permissions: { allow: ["Bash(ls)"] }, hooks: { PreToolUse: [other] } }));
+  const opts = { root: dir, project: true, perTool: true };
 
-  assert.equal(installClaude({ root: dir, perTool: true }).changed, true);
-  assert.equal(installClaude({ root: dir, perTool: true }).changed, false);
+  assert.equal(install("claude", opts).changed, true);
+  assert.equal(install("claude", opts).changed, false);
   const s = JSON.parse(fs.readFileSync(file, "utf8"));
   assert.deepEqual(s.permissions, { allow: ["Bash(ls)"] });
   assert.equal(s.hooks.PreToolUse.length, 2);
-  assert.match(s.hooks.UserPromptSubmit[0].hooks[0].command, /ai-undo snap --hook claude/);
+  assert.match(s.hooks.UserPromptSubmit[0].hooks[0].command, /ai-undo snap --hook claude --quiet/);
+  assert.equal(s.hooks.UserPromptSubmit[0].hooks[0].onFailure, "continue");
 
-  uninstallClaude({ root: dir });
+  // switching back to per-prompt only removes our PreToolUse group, not the user's
+  install("claude", { root: dir, project: true });
+  assert.deepEqual(JSON.parse(fs.readFileSync(file, "utf8")).hooks.PreToolUse, [other]);
+
+  uninstall("claude", { root: dir, project: true });
   const u = JSON.parse(fs.readFileSync(file, "utf8"));
   assert.deepEqual(u.hooks, { PreToolUse: [other] });
+});
+
+test("codex and gemini hooks use each agent's own events, matchers and units", () => {
+  const home = path.join(tmp, "fakehome");
+  const opts = { root: tmp, home, perTool: true };
+  const saved = process.env.CODEX_HOME;
+  delete process.env.CODEX_HOME;
+  try {
+    install("codex", opts);
+    const codex = JSON.parse(fs.readFileSync(configPath("codex", opts), "utf8"));
+    assert.equal(configPath("codex", opts), path.join(home, ".codex", "hooks.json"));
+    assert.equal(codex.hooks.PreToolUse[0].matcher, "Bash|apply_patch");
+    assert.equal(codex.hooks.UserPromptSubmit[0].hooks[0].timeout, 30);
+  } finally {
+    if (saved !== undefined) process.env.CODEX_HOME = saved;
+  }
+
+  install("gemini", opts);
+  const gemini = JSON.parse(fs.readFileSync(configPath("gemini", opts), "utf8"));
+  assert.equal(gemini.hooks.BeforeTool[0].matcher, "^(write_file|replace|run_shell_command)$");
+  assert.equal(gemini.hooks.BeforeAgent[0].hooks[0].timeout, 30000, "Gemini timeouts are in milliseconds");
+  const npx = process.platform === "win32" ? "npx.cmd" : "npx";
+  assert.equal(snapCommand("gemini"), `${npx} -y ai-undo snap --hook gemini --quiet`);
+  assert.equal(snapCommand("codex"), "npx -y ai-undo snap --hook codex --quiet");
+
+  fs.writeFileSync(configPath("gemini", opts), "{ // comment\n }");
+  assert.throws(() => install("gemini", opts), /not plain JSON/);
+});
+
+test("pi extension snapshots once per prompt, in-process", async () => {
+  const dir = project("pi", { "a.ts": "export const a = 1;\n" });
+  /** @type {Record<string, Function>} */
+  const handlers = {};
+  piExtension({ on: (/** @type {string} */ ev, /** @type {Function} */ fn) => (handlers[ev] = fn) });
+  assert.ok(handlers.before_agent_start);
+  await handlers.before_agent_start({}, { cwd: dir });
+  const store = openStore(dir);
+  assert.ok(store);
+  const [first] = list(store);
+  assert.equal(first.agent, "pi");
+  // a broken cwd must never throw into Pi
+  await handlers.before_agent_start({}, { cwd: path.join(tmp, "missing", "dir") });
+});
+
+test("opencode plugin works with the 1.x and 2.x plugin shapes", async () => {
+  const link = path.join(path.dirname(BIN), "..", "node_modules", "ai-undo");
+  fs.mkdirSync(path.dirname(link), { recursive: true });
+  if (!fs.existsSync(link)) fs.symlinkSync(path.resolve(path.dirname(BIN), ".."), link, "junction");
+  const plugin = (await import("../packages/opencode/index.js")).default;
+  const dir = project("opencode", { "m.go": "package m\n" });
+
+  /** @type {Record<string, Function>} */
+  const hooks = {};
+  await plugin.setup({
+    location: { directory: dir },
+    session: { hook: async (/** @type {string} */ n, /** @type {Function} */ fn) => (hooks[`session.${n}`] = fn) },
+    tool: { hook: async (/** @type {string} */ n, /** @type {Function} */ fn) => (hooks[`tool.${n}`] = fn) },
+  });
+  await hooks["session.prompt"]();
+  assert.equal(list(/** @type {any} */ (openStore(dir))).length, 1);
+
+  const v1 = await plugin.server({ directory: dir });
+  fs.writeFileSync(path.join(dir, "m.go"), "package m // edited\n");
+  await v1["tool.execute.before"]({ tool: "read" });
+  assert.equal(list(/** @type {any} */ (openStore(dir))).length, 1, "read-only tools do not snapshot");
+  await v1["tool.execute.before"]({ tool: "edit" });
+  assert.equal(list(/** @type {any} */ (openStore(dir))).length, 2);
 });
 
 test("cli: hook mode reads the project dir from the agent payload; --quiet never fails", () => {

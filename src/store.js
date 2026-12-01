@@ -63,6 +63,7 @@ function keyFor(root) {
  */
 export function openStore(dir, opts = {}) {
   const root = projectRoot(dir);
+  if (!fs.existsSync(root)) return null;
   const gitDir = path.join(homeDir(), "repos", keyFor(root));
   /** @type {Store} */
   const store = { root, workTree: root, gitDir };

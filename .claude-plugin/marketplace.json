@@ -1,0 +1,11 @@
+{
+  "name": "ai-undo",
+  "owner": { "name": "kerimqzt" },
+  "plugins": [
+    {
+      "name": "ai-undo",
+      "source": "./plugins/claude",
+      "description": "Snapshot your files on every prompt so you can undo what the agent did, including changes made by shell commands."
+    }
+  ]
+}

@@ -43,6 +43,8 @@ export function git(store, args, opts = {}) {
       maxBuffer: 256 * 1024 * 1024,
       stdio: ["pipe", "pipe", "pipe"],
       windowsHide: true,
+      // hook mode sets a limit so a stuck git can never hold up the agent
+      timeout: Number(process.env.AI_UNDO_GIT_TIMEOUT_MS) || undefined,
     });
   } catch (err) {
     if (opts.allowFail) return "";

@@ -9,9 +9,15 @@
   "exports": {
     ".": "./src/index.js"
   },
+  "pi": {
+    "extensions": [
+      "./integrations/pi/index.js"
+    ]
+  },
   "files": [
     "bin/",
     "src/",
+    "integrations/",
     "README.md",
     "LICENSE",
     "CHANGELOG.md"
@@ -33,7 +39,9 @@
     "codex",
     "gemini-cli",
     "opencode",
-    "git"
+    "git",
+    "pi-package",
+    "pi"
   ],
   "author": "kerimqzt",
   "license": "MIT",

@@ -1,0 +1,8 @@
+{
+  "name": "ai-undo",
+  "version": "0.1.0",
+  "description": "Snapshot your files on every prompt so you can undo what the agent did, including changes made by shell commands.",
+  "author": { "name": "kerimqzt" },
+  "homepage": "https://github.com/kerimqzt/ai-undo",
+  "license": "MIT"
+}

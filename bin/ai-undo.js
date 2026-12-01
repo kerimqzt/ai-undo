@@ -5,7 +5,7 @@ import readline from "node:readline";
 import { fileURLToPath } from "node:url";
 import { git, hasGit } from "../src/git.js";
 import { fromPayload, readHookPayload } from "../src/hookinput.js";
-import { installClaude, uninstallClaude } from "../src/install.js";
+import { HOOK_AGENTS, install, uninstall } from "../src/install.js";
 import { apply, plan } from "../src/restore.js";
 import { list, snap } from "../src/snapshots.js";
 import { deleteStore, openStore } from "../src/store.js";
@@ -16,8 +16,9 @@ Snapshots go to a hidden git repository under ~/.ai-undo, separate from your
 own git history. Uncommitted and untracked files are covered; .gitignore is respected.
 
 Usage
-  ai-undo install claude [--per-tool] [--global]   snapshot on every prompt (and before each file-changing tool)
-  ai-undo uninstall claude [--global]
+  ai-undo install <agent> [--per-tool] [--project] snapshot on every prompt (and before each file-changing tool)
+                                                    agent: claude, codex, gemini (pi and opencode: see below)
+  ai-undo uninstall <agent> [--project]
   ai-undo snap [--agent <name>] [--label <text>]    take a snapshot now
   ai-undo list [-n <count>]                         snapshots, newest first
   ai-undo diff [<n>] [--patch]                      what changed since snapshot #n (default: last undo point)
@@ -29,8 +30,12 @@ Usage
 
 Options
   --dir <path>   project directory (default: current directory)
+  --project      install the hook for this project only (default: for all projects)
   --yes, -y      do not ask for confirmation
   --quiet, -q    no output, always exit 0 (for hooks)
+
+Pi:        pi install npm:ai-undo
+OpenCode:  add "opencode-ai-undo" to "plugins" in opencode.json
 `;
 
 /** @param {string[]} argv */
@@ -84,6 +89,7 @@ function printFiles(files) {
 
 async function main() {
   const o = parse(process.argv.slice(2));
+  if (o.quiet) process.env.AI_UNDO_GIT_TIMEOUT_MS ||= "20000";
   const cmd = o._[0] || (o.version ? "version" : "help");
   if (o.help || cmd === "help") return void console.log(HELP);
   if (cmd === "version") {
@@ -108,18 +114,25 @@ async function main() {
 
   if (cmd === "install" || cmd === "uninstall") {
     const agent = o._[1];
-    if (agent !== "claude") {
-      throw new Error(`usage: ai-undo ${cmd} claude  (more agents are coming: codex, gemini, opencode, pi)`);
+    if (agent === "pi") return void console.log("Pi loads ai-undo as a package:  pi install npm:ai-undo");
+    if (agent === "opencode") {
+      return void console.log('OpenCode: add "opencode-ai-undo" to "plugins" (2.x) or "plugin" (1.x) in opencode.json');
     }
-    const root = openStore(o.dir || process.cwd(), { create: cmd === "install" })?.root || path.resolve(o.dir || ".");
-    const r = cmd === "install"
-      ? installClaude({ root, global: o.global, perTool: o["per-tool"] })
-      : uninstallClaude({ root, global: o.global });
+    if (!HOOK_AGENTS.includes(/** @type {any} */ (agent))) {
+      throw new Error(`usage: ai-undo ${cmd} <${HOOK_AGENTS.join("|")}|pi|opencode>`);
+    }
+    const root = openStore(o.dir || process.cwd(), { create: cmd === "install" && o.project })?.root || path.resolve(o.dir || ".");
+    const opts = { root, project: Boolean(o.project), perTool: Boolean(o["per-tool"]) };
+    const r = cmd === "install" ? install(/** @type {any} */ (agent), opts) : uninstall(/** @type {any} */ (agent), opts);
     console.log(`${r.changed ? "updated" : "already up to date"}: ${r.file}`);
     if (cmd === "install") {
-      const s = openStore(root, { create: true });
-      const first = snap(/** @type {any} */ (s), { label: "baseline at install" });
-      if (first) console.log(`baseline snapshot ${first.commit.slice(0, 7)} saved`);
+      if ("note" in r && r.note) console.log(r.note);
+      console.log(`Snapshots are taken ${opts.perTool ? "on every prompt and before each file-changing tool" : "on every prompt"}${opts.project ? " in this project" : " in every project"}.`);
+      if (opts.project) {
+        const s = openStore(root, { create: true });
+        const first = snap(/** @type {any} */ (s), { label: "baseline at install" });
+        if (first) console.log(`baseline snapshot ${first.commit.slice(0, 7)} saved`);
+      }
     }
     return;
   }
