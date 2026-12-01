@@ -17,10 +17,10 @@ npx ai-undo redo               # changed your mind
 
 | Agent | Setup | What it hooks |
 |---|---|---|
-| Claude Code | `npx ai-undo install claude`, or the plugin: `/plugin marketplace add kerimqzt/ai-undo` then `/plugin install ai-undo@ai-undo` | `UserPromptSubmit` (+ `PreToolUse` with `--per-tool`) |
-| Codex CLI | `npx ai-undo install codex`, then run `/hooks` once in Codex to trust the new hook | `UserPromptSubmit` (+ `PreToolUse` on `Bash` and `apply_patch`) |
-| Gemini CLI | `npx ai-undo install gemini` | `BeforeAgent` (+ `BeforeTool` on `write_file`, `replace`, `run_shell_command`) |
-| Pi | `pi install npm:ai-undo` | `before_agent_start` (+ `tool_call` with `AI_UNDO_PER_TOOL=1`) |
+| Claude Code (tested) | `npx ai-undo install claude`, or the plugin: `/plugin marketplace add kerimqzt/ai-undo` then `/plugin install ai-undo@ai-undo` | `UserPromptSubmit` (+ `PreToolUse` with `--per-tool`) |
+| Codex CLI (tested) | `npx ai-undo install codex`, then run `/hooks` once in Codex to trust the new hook | `UserPromptSubmit` (+ `PreToolUse` on `Bash` and `apply_patch`) |
+| Gemini CLI (untested) | `npx ai-undo install gemini`. Written from the hooks docs; not tested end to end, as Google now points individual users to Antigravity | `BeforeAgent` (+ `BeforeTool` on `write_file`, `replace`, `run_shell_command`) |
+| Pi (untested) | `pi install npm:ai-undo` | `before_agent_start` (+ `tool_call` with `AI_UNDO_PER_TOOL=1`) |
 | OpenCode (experimental) | add `"opencode-ai-undo"` to `"plugins"` (2.x) or `"plugin"` (1.x) in `opencode.json` | prompt hook on 2.x, file-changing tools on 1.x |
 | anything else | run `npx -y ai-undo snap --quiet` from its hook, or before you send a prompt | |
 
