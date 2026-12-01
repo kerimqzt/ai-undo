@@ -12,7 +12,7 @@ const DEFAULT_EXCLUDES = [
   ".venv/",
   "venv/",
   "__pycache__/",
-  ".ai-baton/",
+  ".ai-handover/",
   ".DS_Store",
   "Thumbs.db",
 ];
