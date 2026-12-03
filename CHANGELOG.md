@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.2 (2026-12-03)
+
+- Exclude `.ai-handover/` (briefs written by ai-handover) from snapshots, so an undo never removes a newer brief. The old `.ai-baton/` entry is gone.
+- README: list which agents were tested end to end.
+
 ## 0.1.1 (2026-12-01)
 
 - Fix: when the project contains the snapshot store (an agent started in the home directory), the store itself was snapshotted and an undo could try to restore it. It is now always excluded.
